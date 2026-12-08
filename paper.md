@@ -2,7 +2,7 @@
 title: "Anti-Wick quantization of the null-cone clock bound: Toeplitz restoration, Kadison-Schwarz bounds, and persistent vacuum failure for an entire smoothing"
 description: "We settle the anti-Wick (Husimi) ordering of the one-mode quantized null-cone clock model: the Berezin-Toeplitz operator bound and a Kadison-Schwarz quadratic operator family hold unconditionally across the finiteness domain s < Lambda (core algebraic theorems checked in Lean 4), yet the functional-calculus operator inequality tau_aw >= F_eps(ell_aw) still fails on the vacuum, certified by 120-digit outward-rounded interval arithmetic at kappa = 8, K = 160."
 author: "Michaël Perreault"
-date: "2026-12-07"
+date: "2026-12-08"
 format: "article"
 mainfont: "Latin Modern Roman"
 mainfontoptions: "SmallCapsFont=Latin Modern Roman Caps"
@@ -18,7 +18,7 @@ date_footer: "YYYY-MM-DD"
 header_title: "Anti-Wick quantization of the null-cone clock bound"
 ---
 
-*Corresponding author: Michaël Perreault, independent researcher, ORCID 0009-0003-0017-7658.*
+*Corresponding author: Michaël Perreault, independent researcher, ORCID 0009-0003-0017-7658. Archived at [doi:10.5281/zenodo.24962126](https://doi.org/10.5281/zenodo.24962126).*
 
 **Abstract.** In the one-mode quantized null-cone clock model [Per26b], the classical inequality $\tau \ge F_\varepsilon(\ell)$ survives in Weyl ordering as an expectation bound, while the operator inequality $\hat\tau \ge F_\varepsilon(\hat\ell)$ fails on the vacuum at every value of the Planck area ratio $\kappa > 0$. A companion study [Per26c] showed that replacing $|x|$ by the meromorphic smoothing $x\tanh(x/\delta)$ leaves an exponential vacuum spectral tail and posed the no-smoothing question. Here we settle the anti-Wick (Berezin-Toeplitz / Husimi) quantization $\tau_{\mathrm{aw}} = \mathrm{Op}_{\mathrm{aw}}(\tau)$ and $\ell_{\mathrm{aw}} = \mathrm{Op}_{\mathrm{aw}}(\ell) = \sqrt{s}(\phi(Q)+\phi(P))$, where $\phi(x) = x\mathrm{erf}(x) + e^{-x^2}/\sqrt{\pi}$ is entire of order $2$. We prove a sharp split result. On the positive side, anti-Wick ordering unconditionally restores both the Berezin-Toeplitz quadratic-form bound $\tau_{\mathrm{aw}} \ge \mathrm{Op}_{\mathrm{aw}}(F_\varepsilon(\ell))$ and, via Kadison's Schwarz inequality, the quadratic operator family $\tau_{\mathrm{aw}} \ge A(c)I + \ell_{\mathrm{aw}}^2/W(c)$ for all $c > 0$, yielding the variance-strengthened expectation bound $\langle\tau_{\mathrm{aw}}\rangle \ge F_\varepsilon(\langle\ell_{\mathrm{aw}}^2\rangle^{1/2})$ throughout the exact Bargmann finiteness domain $s < \Lambda$; we also derive the exact positive-coefficient Bargmann-Fock recurrence for $\tau_{\mathrm{aw}}$ and formalize 13 core algebraic and positivity theorems in Lean 4 (`v4.36.0`, zero `sorry`, standard axioms only). On the negative side, 100-digit and 120-digit computations across $K \in \{120, 160, 200\}$ show that even this entire order-2 smoothing yields an exponential vacuum spectral tail $w(E) \sim e^{-4.45 E}$ rather than Gaussian decay. At $\varepsilon = 0.1$, $\kappa = 8.0$ ($s/\Lambda \approx 0.861 < 1$), outward-rounded 120-digit interval arithmetic certifies $\langle 0|\tau_{\mathrm{aw}}|0\rangle \le 3.2690$ while $\langle 0|F_\varepsilon((\ell_{\mathrm{aw}})_{160})|0\rangle \ge 2.266 \times 10^{13}$ (vacuum slack $\le -2.266 \times 10^{13}$), refuting $\tau_{\mathrm{aw}} \ge F_\varepsilon(\ell_{\mathrm{aw}})$ on the vacuum and showing that the obstruction in [Per26c] persists for entire smoothings.
 

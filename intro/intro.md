@@ -2,7 +2,7 @@
 title: 'Does phase-space smoothing save the quantum clock bound? `\\[1.2ex]\large\itshape`{=latex} An introduction to Anti-Wick quantization of the null-cone clock bound: Toeplitz restoration, Kadison-Schwarz bounds, and persistent vacuum failure'
 description: "An accessible introduction to what anti-Wick (Husimi) phase-space averaging restores in the quantized null-cone clock inequality, and why the functional-calculus operator inequality still fails on the vacuum even for an entire Gaussian smoothing."
 author: "Michaël Perreault"
-date: "2026-12-07"
+date: "2026-12-08"
 format: "article"
 mainfont: "Latin Modern Roman"
 mainfontoptions: "SmallCapsFont=Latin Modern Roman Caps"
@@ -54,7 +54,7 @@ Claude (Anthropic) and Gemini (Google) were used in December 2026, under the aut
 
 # Read the research paper {#sec.read .unnumbered}
 
-This introductory text accompanies *Anti-Wick quantization of the null-cone clock bound: Toeplitz restoration, Kadison-Schwarz bounds, and persistent vacuum failure for an entire smoothing*, by Michaël Perreault, stored in the same repository (`paper.md`).
+This introductory text accompanies *Anti-Wick quantization of the null-cone clock bound: Toeplitz restoration, Kadison-Schwarz bounds, and persistent vacuum failure for an entire smoothing*, by Michaël Perreault, archived at [doi:10.5281/zenodo.24962126](https://doi.org/10.5281/zenodo.24962126) and stored in the same repository (`paper.md`).
 
 # References {#sec.refs .unnumbered}
 
