@@ -21,8 +21,8 @@ Date: 2026-12-07
 
 | Artifact | SHA-256 |
 |---|---|
-| `paper.md` | `896da98ca3247f22df7262ec56d509eabb13fb6ada58e03c4280ebcaf718da36` |
-| `intro/intro.md` | `a8adc3638a5022f162596ae8c60c8ba287f8466d9e958b0c63fa734a6f7505e2` |
+| `paper.md` | `6f9016d07951498c2e61bce2f3eeb9de6190ab2bb3378c4dd9da30fd77345f11` |
+| `intro/intro.md` | `11386ec629fff07fdc42b06a2b0c0deb4ea02a09ded366d11bf37612096980fe` |
 | `certify_h1_interval.py` | `df2d8ce19c0b44d241c900816e9a9a5174c50c3870a7845c2c49dae587a37959` |
 | `h1_interval_certificate.json` | `3bc3e51b7037582c9b60967209f8626b6e2c05edc6f9ffa3c8bf051023c139c4` |
 | `lean/AntiWickClock/Core.lean` | `9fdddd2f0d902f3e142006c4608969624fa5aebe3808129baa8c21817e39b769` |

@@ -20,23 +20,23 @@ header_title: "Does phase-space smoothing save the quantum clock bound?"
 
 In classical general relativity, a narrow beam of light moving along a vacuum null cone obeys a strict tradeoff: the more its cross-section stretches and twists (measured by a hyperbolic length $\ell$), the longer the affine clock $\tau$ must run, obeying a sharp convex lower bound $\tau \ge F_\varepsilon(\ell)$. When we quantize this model into a single harmonic mode, the classical variables become non-commuting operators $\hat Q$ and $\hat P$. Earlier work showed that in the standard symmetric (Weyl) ordering, the expectation inequality still holds, but the full operator inequality $\hat\tau \ge F_\varepsilon(\hat\ell)$ fails on the vacuum at every value of the Planck ratio $\kappa$.
 
-A natural next question is whether changing the quantization rule to *anti-Wick* (or *Husimi*) ordering saves the operator inequality. Unlike Weyl ordering, anti-Wick ordering represents every observable as a genuine positive probability average over classical phase-space wave packets. It also automatically smooths the sharp corner in $|x|$ into an infinitely smooth entire function $\phi(x) = x\operatorname{erf}(x) + e^{-x^2}/\sqrt{\pi}$. Our paper proves a sharp split answer: anti-Wick ordering unconditionally restores two exact operator bounds, yet the functional-calculus inequality $\tau_{\mathrm{aw}} \ge F_\varepsilon(\ell_{\mathrm{aw}})$ still fails on the vacuum.
+A natural next question is whether changing the quantization rule to *anti-Wick* (or *Husimi*) ordering saves the operator inequality. Unlike Weyl ordering, anti-Wick ordering represents every observable as a genuine positive probability average over classical phase-space wave packets. It also automatically smooths the sharp corner in $|x|$ into an infinitely smooth entire function $\phi(x) = x\mathrm{erf}(x) + e^{-x^2}/\sqrt{\pi}$. Our paper proves a sharp split answer: anti-Wick ordering unconditionally restores two exact operator bounds, yet the functional-calculus inequality $\tau_{\mathrm{aw}} \ge F_\varepsilon(\ell_{\mathrm{aw}})$ still fails on the vacuum.
 
 # Three ways to ask the same quantum inequality {#sec.three}
 
 Once a classical inequality $\tau \ge F_\varepsilon(\ell)$ is quantized, three distinct operator statements can be asked:
 
 1. **Expectation inequality:** Does the average clock value beat $F_\varepsilon$ of the average length in every quantum state?
-2. **Toeplitz (averaged) operator inequality:** Does $\operatorname{Op}_{\mathrm{aw}}(\tau) \ge \operatorname{Op}_{\mathrm{aw}}(F_\varepsilon(\ell))$ hold as an inequality between quadratic forms?
+2. **Toeplitz (averaged) operator inequality:** Does $\mathrm{Op}_{\mathrm{aw}}(\tau) \ge \mathrm{Op}_{\mathrm{aw}}(F_\varepsilon(\ell))$ hold as an inequality between quadratic forms?
 3. **Functional-calculus operator inequality:** Does $\tau_{\mathrm{aw}} \ge F_\varepsilon(\ell_{\mathrm{aw}})$ hold, where $F_\varepsilon$ is applied directly to the quantized length operator $\ell_{\mathrm{aw}}$?
 
 In classical probability, statements 2 and 3 are linked by Jensen's inequality whenever $F_\varepsilon$ is convex. In quantum mechanics, however, replacing a classical average by a positive operator map only preserves Jensen's inequality in general for *operator-convex* functions, and $F_\varepsilon$ grows like $\exp(\ell^2 / (4\Lambda))$, which is far from operator convex.
 
 # What anti-Wick ordering genuinely restores {#sec.restores}
 
-Because the Husimi distribution $Q_\psi(q,p)$ is a true nonnegative probability density on phase space, the pointwise classical bound $\tau(q,p) \ge F_\varepsilon(\ell(q,p))$ transfers directly to the Toeplitz operator inequality $\tau_{\mathrm{aw}} \ge \operatorname{Op}_{\mathrm{aw}}(F_\varepsilon(\ell))$ across the entire finiteness domain $s < \Lambda$ (for $\varepsilon = 0.1$, all $\kappa < 9.29$).
+Because the Husimi distribution $Q_\psi(q,p)$ is a true nonnegative probability density on phase space, the pointwise classical bound $\tau(q,p) \ge F_\varepsilon(\ell(q,p))$ transfers directly to the Toeplitz operator inequality $\tau_{\mathrm{aw}} \ge \mathrm{Op}_{\mathrm{aw}}(F_\varepsilon(\ell))$ across the entire finiteness domain $s < \Lambda$ (for $\varepsilon = 0.1$, all $\kappa < 9.29$).
 
-Using Kadison's Schwarz inequality $\operatorname{Op}_{\mathrm{aw}}(\ell^2) \ge \ell_{\mathrm{aw}}^2$, anti-Wick ordering also proves a stronger quadratic family of operator bounds $\tau_{\mathrm{aw}} \ge A(c) I + \ell_{\mathrm{aw}}^2 / W(c)$ for every parameter $c > 0$. Taking expectations and optimizing over $c$ yields the variance-strengthened bound $\langle\tau_{\mathrm{aw}}\rangle \ge F_\varepsilon(\langle\ell_{\mathrm{aw}}^2\rangle^{1/2}) \ge F_\varepsilon(\langle\ell_{\mathrm{aw}}\rangle)$ in every quantum state. We formalize the core algebraic, variance, positivity, and high-occupation growth inequalities in Lean 4 with zero unproved gaps and standard axioms only.
+Using Kadison's Schwarz inequality $\mathrm{Op}_{\mathrm{aw}}(\ell^2) \ge \ell_{\mathrm{aw}}^2$, anti-Wick ordering also proves a stronger quadratic family of operator bounds $\tau_{\mathrm{aw}} \ge A(c) I + \ell_{\mathrm{aw}}^2 / W(c)$ for every parameter $c > 0$. Taking expectations and optimizing over $c$ yields the variance-strengthened bound $\langle\tau_{\mathrm{aw}}\rangle \ge F_\varepsilon(\langle\ell_{\mathrm{aw}}^2\rangle^{1/2}) \ge F_\varepsilon(\langle\ell_{\mathrm{aw}}\rangle)$ in every quantum state. We formalize the core algebraic, variance, positivity, and high-occupation growth inequalities in Lean 4 with zero unproved gaps and standard axioms only.
 
 # Why the functional-calculus bound looks saved, yet still fails {#sec.fails}
 
@@ -46,7 +46,7 @@ Going to 100-digit and 120-digit arithmetic uncovers why. Replacing $|x|$ by the
 
 # What this teaches about smoothing and non-commutativity {#sec.lesson}
 
-The failure of $\tau_{\mathrm{aw}} \ge F_\varepsilon(\ell_{\mathrm{aw}})$ carries two clean lessons. First, it gives a concrete physical separation between Berezin-Toeplitz positivity (which restores $\tau_{\mathrm{aw}} \ge \operatorname{Op}_{\mathrm{aw}}(F_\varepsilon(\ell))$) and non-operator-convex functional calculus (which fails even after Husimi averaging). Second, it sharpens the no-smoothing question from our companion study of analytic vectors: even an entire order-2 smoothing with zero singularities in the finite complex plane still leaves an exponential vacuum tail rather than a Gaussian tail, pointing to non-commutativity between $\phi(Q)$ and $\phi(P)$ itself as the root obstruction.
+The failure of $\tau_{\mathrm{aw}} \ge F_\varepsilon(\ell_{\mathrm{aw}})$ carries two clean lessons. First, it gives a concrete physical separation between Berezin-Toeplitz positivity (which restores $\tau_{\mathrm{aw}} \ge \mathrm{Op}_{\mathrm{aw}}(F_\varepsilon(\ell))$) and non-operator-convex functional calculus (which fails even after Husimi averaging). Second, it sharpens the no-smoothing question from our companion study of analytic vectors: even an entire order-2 smoothing with zero singularities in the finite complex plane still leaves an exponential vacuum tail rather than a Gaussian tail, pointing to non-commutativity between $\phi(Q)$ and $\phi(P)$ itself as the root obstruction.
 
 # Use of AI {#sec.ai .unnumbered}
 
