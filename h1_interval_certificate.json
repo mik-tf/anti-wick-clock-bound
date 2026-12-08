@@ -1,0 +1,50 @@
+{
+  "certificate": "H1 Anti-Wick vacuum failure of (tau_aw)_K >= F_eps((ell_aw)_K)",
+  "method": "mpmath.iv 120-digit outward-rounded interval arithmetic + Daleckii-Krein Frobenius Lipschitz bound + spectral projection",
+  "eps": 0.1,
+  "kappa": 8.0,
+  "K": 160,
+  "dps": 120,
+  "s_over_Lambda": 0.8611209839676058,
+  "vac_tau_upper_bound": "3.26898965294767769",
+  "operator_error_upper_bound": "1.0e-90",
+  "mode_certificates": {
+    "mode_j75": {
+      "j": 75,
+      "mu_interval": [
+        "32.3266041697427",
+        "32.3266041697427"
+      ],
+      "D_lower": "32.3256041697427",
+      "residual_total_upper": "2.0e-90",
+      "overlap_c0_lower": "3.83316412809e-21",
+      "proj_weight_lower": "1.46931472329e-41",
+      "tau_cert_F_lower": "1.38147493254e+47",
+      "dmax_iv_upper": "32.3241596316295",
+      "dmax_strictly_below_D_lower": true,
+      "vac_F_lower_bound": "2029821.45823",
+      "vac_tau_upper_bound": "3.26898965294768",
+      "vac_slack_upper_bound": "-2029818.18924",
+      "CERTIFIED_NEGATIVE": true
+    },
+    "mode_j79": {
+      "j": 79,
+      "mu_interval": [
+        "34.2837002430391",
+        "34.2837002430391"
+      ],
+      "D_lower": "34.2827002430391",
+      "residual_total_upper": "2.0e-90",
+      "overlap_c0_lower": "1.14719103952e-20",
+      "proj_weight_lower": "1.31604728115e-40",
+      "tau_cert_F_lower": "1.72248129206e+53",
+      "dmax_iv_upper": "34.2813395112538",
+      "dmax_strictly_below_D_lower": true,
+      "vac_F_lower_bound": "2.26686682124e+13",
+      "vac_tau_upper_bound": "3.26898965294768",
+      "vac_slack_upper_bound": "-2.26686682124e+13",
+      "CERTIFIED_NEGATIVE": true
+    }
+  },
+  "wall_sec": 38.151
+}

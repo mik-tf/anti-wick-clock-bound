@@ -1,0 +1,15 @@
+import AntiWickClock.Core
+
+#print axioms AntiWickClock.antiwick_monotone_form
+#print axioms AntiWickClock.antiwick_variance_identity
+#print axioms AntiWickClock.antiwick_kadison_schwarz
+#print axioms AntiWickClock.antiwick_quadratic_family_bound
+#print axioms AntiWickClock.antiwick_high_n_ratio_gap
+#print axioms AntiWickClock.antiwick_high_n_power_dominance
+#print axioms AntiWickClock.bargmann_alpha1_pos
+#print axioms AntiWickClock.bargmann_alpha2_nonneg
+#print axioms AntiWickClock.bargmann_recurrence_nonneg
+#print axioms AntiWickClock.operator_square_sum_bound
+#print axioms AntiWickClock.smooth_envelope_quadratic_bound
+#print axioms AntiWickClock.finiteness_domain_iff
+#print axioms AntiWickClock.s_ordering_slack_hierarchy
