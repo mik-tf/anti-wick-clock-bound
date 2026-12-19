@@ -9,7 +9,7 @@
      Discrete Kadison-Schwarz / Cauchy-Schwarz inequality for probability weights Q_i >= 0, sum Q_i = 1:
      (sum Q_i ell_i)^2 <= sum Q_i ell_i^2.
   3. `antiwick_quadratic_family_bound`:
-     Strengthened variance-aware clock inequality for Paper 8's variational quadratic family:
+     Strengthened variance-aware clock inequality for the variational quadratic family of [Per26b]:
      if tau_i >= A + ell_i^2 / W (W > 0), then
      sum Q_i tau_i >= A + (sum Q_i ell_i^2) / W >= A + (sum Q_i ell_i)^2 / W.
   4. `antiwick_high_n_ratio_gap` and `antiwick_high_n_power_dominance`:
@@ -195,7 +195,7 @@ theorem antiwick_kadison_schwarz (Q ell : List Rat)
   change (0 : Rat) ≤ husimiAvg Q (ell.map (fun x => x * x)) - 2 * mu * mu + mu * mu * 1 at hvar_nonneg
   grind
 
-/-! ### Theorem 3: Strengthened Variance-Aware Clock Bound (Paper 8 Quadratic Family) -/
+/-! ### Theorem 3: Strengthened Variance-Aware Clock Bound (Variational Quadratic Family of [Per26b]) -/
 
 theorem husimiAvg_const (c : Rat) : ∀ (Q : List Rat),
     husimiAvg Q (List.replicate Q.length c) = c * sumQ Q

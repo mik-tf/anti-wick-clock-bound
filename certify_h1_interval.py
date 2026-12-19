@@ -51,7 +51,7 @@ def cert_upper_vac_tau(eps_iv, kap_iv, M_sub: int = 400):
 
 
 def dmax_iv(tau_iv, eps_iv, al_guess_mp):
-    """Rigorous outward-rounded interval evaluation of Paper 8 Theorem 1 D_max(tau, eps).
+    """Rigorous outward-rounded interval evaluation of D_max(tau, eps) from [Per26a, Theorem 1].
 
     Remember: f(al) = (b ln(1/(1-al)) - al ln(1+b))/(al+b) - Lam is strictly monotone in al,
     so finding [al_lo, al_hi] with f(al_lo) and f(al_hi) having strictly opposite interval signs
