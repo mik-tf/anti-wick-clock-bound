@@ -1,95 +1,210 @@
 #!/usr/bin/env python3
-"""Rigorous outward-rounded interval-arithmetic certificate (mpmath.iv, 120 digits)
+"""Rigorous outward-rounded interval-arithmetic certificate (python-flint Arb balls, 440-bit precision)
 for the vacuum failure of (tau_aw)_K >= F_eps((ell_aw)_K) at eps = 0.1, kappa = 8.0, K = 160.
 
 Zero trust in floating-point eigensolvers:
-  1. Upper-bounds <0 | tau_aw | 0> rigorously via monotone right-endpoint Riemann sum in mpmath.iv.
-  2. Certifies ||Q2 - Uq diag(wq) Uq^T||_F and ||P2 - Up diag(wp) Up^T||_F in mpmath.iv, plus
-     ||Uq^T Uq - I||_F and ||Up^T Up - I||_F, giving a rigorous spectral-norm error bound eps_A
-     on the matrix A_approx = sqrt(s)(phi(Q_K) + phi(P_K)) via Lipschitz constant L_phi = 1 of phi.
-  3. Takes a single explicit unit vector v (an approximate high-energy eigenvector of A) and
-     certifies in mpmath.iv:
-       - Rayleigh quotient mu = v^T A_approx v
-       - Residual delta_total = ||A_approx v - mu v||_2 + 2 * eps_A
-       - Overlap c0 = |v[0]|
+  1. Upper-bounds <0 | tau_aw | 0> rigorously via monotone right-endpoint Riemann sum in flint.arb.
+  2. Uses mpmath.eigh (120 dps) solely as an untrusted seed for eigenvectors and eigenvalues of Q2, P2,
+     then converts them losslessly to exact dyadic arb values and certifies ||U^T U - I||_F and
+     ||M - U diag(w) U^T||_F in arb_mat.
+  3. Evaluates psi(w) = phi(sqrt(w)) = sqrt(w)*erf(sqrt(w)) + exp(-w)/sqrt(pi) directly in rigorous
+     Arb balls (arb.erf, arb.exp, arb.sqrt, arb.pi), forms A_ball = sqrt(s)*(Uq psi(Dq) Uq^T +
+     Up psi(Dp) Up^T) in arb_mat, and bounds ||A_exact - A_matrix||_2 via the Daleckii-Krein
+     Frobenius Lipschitz bound (||psi'||_inf = 1/sqrt(pi)) with zero ad-hoc constants.
+  4. Takes an approximate high-energy eigenvector v of A_approx, certifies in flint.arb:
+       - Rayleigh quotient mu = vn^T A_ball vn
+       - Residual delta_total = ||A_ball vn - mu vn||_2 + 2 * eps_A
+       - Overlap c0 = |vn[0]|
        - Spectral-projection lower bound <0 | P_{[mu-R, mu+R]} | 0> >= (c0 - delta_total / R)^2
-       - Exact lower bound F_eps(mu - R) >= tau_cert by checking dmax_iv(tau_cert, eps) < mu - R
-         in outward-rounded interval arithmetic!
-  4. Certifies <0 | F_eps(A) | 0> >= tau_cert * (c0 - delta_total / R)^2 >> U_tau >= <0 | tau_aw | 0>.
+       - Exact lower bound F_eps(mu - R) >= tau_cert by checking dmax_arb(tau_cert, eps).upper() < mu - R
+         using rigorous Arb root enclosure!
+  5. Certifies <0 | F_eps(A) | 0> >= tau_cert * (c0 - delta_total / R)^2 >> U_tau >= <0 | tau_aw | 0>,
+     and exports strictly outward-rounded decimal bounds verified by exact Fraction comparisons.
 """
 import json
 import time
+from fractions import Fraction
 from pathlib import Path
 
 import mpmath as mp
-from mpmath import iv
+from flint import arb, arb_mat, ctx, fmpq, fmpz
 
 OUT_DIR = Path(__file__).resolve().parent
 
 
-def cert_upper_vac_tau(eps_iv, kap_iv, M_sub: int = 400):
-    """Rigorous interval upper bound on <0 | tau_aw | 0> using monotonicity of integrand in t."""
-    Lam = iv.log(iv.mpf(1) / eps_iv)
-    h = Lam / iv.mpf(2)
-    s_scale = kap_iv * (iv.sqrt(eps_iv) - eps_iv + eps_iv * iv.sqrt(eps_iv))
-    c_full = s_scale / (iv.mpf(4) * h)
-    # Verify 1 - 2 c_full > 0 rigorously
-    assert float((iv.mpf(1) - iv.mpf(2) * c_full).a) > 0.0
+def mpf_to_exact_arb(x):
+    """Losslessly convert a finite mpmath mpf to an exact dyadic arb (rad == 0)."""
+    sign, man, exp, _bc = x._mpf_
+    if man == 0:
+        return arb(0)
+    signed_man = -int(man) if sign else int(man)
+    if exp >= 0:
+        q = fmpq(fmpz(signed_man) * (fmpz(2) ** int(exp)), 1)
+    else:
+        q = fmpq(fmpz(signed_man), fmpz(2) ** int(-exp))
+    out = arb(q)
+    assert out.rad() == 0, f"precision too small to convert mpf losslessly: rad={out.rad()}"
+    return out
 
-    dt = h / iv.mpf(M_sub)
-    total = iv.mpf(0)
+
+def exact_arb_to_fmpq(a):
+    """Losslessly convert an exact (rad == 0) finite arb m * 2^e to fmpq."""
+    assert a.rad() == 0, f"expected exact arb (rad == 0), got rad={a.rad()}"
+    m, e = a.man_exp()
+    if m == 0:
+        return fmpq(0)
+    if e >= 0:
+        return fmpq(m * (fmpz(2) ** int(e)), 1)
+    return fmpq(m, fmpz(2) ** int(-e))
+
+
+def fmpq_to_fraction(q):
+    return Fraction(int(q.p), int(q.q))
+
+
+def _format_scaled_int(n, digits):
+    sign = "-" if n < 0 else ""
+    n_abs = -int(n) if n < 0 else int(n)
+    base = 10 ** digits
+    ip, fp = divmod(n_abs, base)
+    return f"{sign}{ip}.{fp:0{digits}d}"
+
+
+def fmpq_to_decimal_lb(q, digits=12):
+    scale = fmpz(10) ** digits
+    f = (q.p * scale) // q.q
+    s = _format_scaled_int(f, digits)
+    assert Fraction(s) <= fmpq_to_fraction(q)
+    return s
+
+
+def fmpq_to_decimal_ub(q, digits=12):
+    scale = fmpz(10) ** digits
+    c = -((-(q.p * scale)) // q.q)
+    s = _format_scaled_int(c, digits)
+    assert Fraction(s) >= fmpq_to_fraction(q)
+    return s
+
+
+def fmpq_to_sci_lb(q, sig=12):
+    if q == 0:
+        return "0"
+    assert q > 0
+    num, den = int(q.p), int(q.q)
+    k = 0
+    if num >= den:
+        while num >= den * (10 ** (k + 1)):
+            k += 1
+    else:
+        while num * (10 ** (-k)) < den:
+            k -= 1
+    shift = (sig - 1) - k
+    if shift >= 0:
+        s_num, s_den = num * (10 ** shift), den
+    else:
+        s_num, s_den = num, den * (10 ** (-shift))
+    f = s_num // s_den
+    cs = str(f)
+    out = f"{cs[0]}.{cs[1:]}e{k}" if sig > 1 else f"{cs}e{k}"
+    assert Fraction(out) <= Fraction(num, den)
+    return out
+
+
+def fmpq_to_sci_ub(q, sig=12):
+    if q == 0:
+        return "0"
+    neg = q < 0
+    if neg:
+        return "-" + fmpq_to_sci_lb(-q, sig=sig)
+    num, den = int(q.p), int(q.q)
+    k = 0
+    if num >= den:
+        while num >= den * (10 ** (k + 1)):
+            k += 1
+    else:
+        while num * (10 ** (-k)) < den:
+            k -= 1
+    shift = (sig - 1) - k
+    if shift >= 0:
+        s_num, s_den = num * (10 ** shift), den
+    else:
+        s_num, s_den = num, den * (10 ** (-shift))
+    c = -((-s_num) // s_den)
+    if c >= 10 ** sig:
+        c = -((-c) // 10)
+        k += 1
+    cs = str(c)
+    out = f"{cs[0]}.{cs[1:]}e{k}" if sig > 1 else f"{cs}e{k}"
+    assert Fraction(out) >= Fraction(num, den)
+    return out
+
+
+def cert_upper_vac_tau(eps_arb, kap_arb, M_sub: int = 400):
+    """Rigorous Arb upper bound on <0 | tau_aw | 0> using monotonicity of integrand in t."""
+    Lam = (arb(1) / eps_arb).log()
+    h = Lam / 2
+    s_scale = kap_arb * (eps_arb.sqrt() - eps_arb + eps_arb * eps_arb.sqrt())
+    c_full = s_scale / (4 * h)
+    assert (1 - 2 * c_full).lower() > 0
+
+    dt = h / M_sub
+    total = arb(0)
     for k in range(1, M_sub + 1):
-        # Right endpoint t_hi = k * dt maximizes both e^t and (1 - 2 c_1(t))^{-1/2}!
-        t_hi = iv.mpf(k) * dt
-        c1 = s_scale * t_hi / (iv.mpf(4) * h * h)
-        # Cell 0 integrand at t_hi
-        f0 = iv.exp(t_hi) / iv.sqrt(iv.mpf(1) - iv.mpf(2) * c1)
-        # Cell 1 integrand at h + t_hi
-        f1 = iv.exp(h + t_hi) / iv.sqrt((iv.mpf(1) - iv.mpf(2) * c_full) * (iv.mpf(1) - iv.mpf(2) * c1))
-        total += eps_iv * dt * (f0 + f1)
-    return total, s_scale, Lam, h
+        # Right endpoint t_hi = k * dt maximizes both e^t and (1 - 2 c_1(t))^{-1/2}.
+        t_hi = arb(k) * dt
+        c1 = s_scale * t_hi / (4 * h * h)
+        f0 = t_hi.exp() / (1 - 2 * c1).sqrt()
+        f1 = (h + t_hi).exp() / ((1 - 2 * c_full) * (1 - 2 * c1)).sqrt()
+        total += eps_arb * dt * (f0 + f1)
+    return total.upper(), s_scale, Lam, h
 
 
-def dmax_iv(tau_iv, eps_iv, al_guess_mp):
-    """Rigorous outward-rounded interval evaluation of D_max(tau, eps) from [Per26a, Theorem 1].
+def dmax_arb(tau_arb, eps_arb):
+    """Rigorous Arb enclosure of D_max(tau, eps) from [Per26a, Theorem 1] via ball bisection."""
+    Lam = (arb(1) / eps_arb).log()
+    lam0 = tau_arb / eps_arb
 
-    Remember: f(al) = (b ln(1/(1-al)) - al ln(1+b))/(al+b) - Lam is strictly monotone in al,
-    so finding [al_lo, al_hi] with f(al_lo) and f(al_hi) having strictly opposite interval signs
-    encloses the UNIQUE root al* rigorously inside al_box = iv.mpf([al_lo, al_hi]), and then
-    evaluating D_max on al_box gives a 100% rigorous interval enclosure of D_max(tau, eps)!
-    """
-    Lam = iv.log(iv.mpf(1) / eps_iv)
-    lam0 = tau_iv / eps_iv
+    def f_arb(al):
+        r = lam0 * (1 - al) / al
+        b = r / (1 - r)
+        return (b * (1 / (1 - al)).log() - al * (1 + b).log()) / (al + b) - Lam
 
-    def f_iv(al):
-        r = lam0 * (iv.mpf(1) - al) / al
-        b = r / (iv.mpf(1) - r)
-        return (b * iv.log(iv.mpf(1) / (iv.mpf(1) - al)) - al * iv.log(iv.mpf(1) + b)) / (al + b) - Lam
-
-    # Bracket around al_guess_mp
-    rad = mp.mpf("1e-80")
-    al_lo = al_guess_mp - rad
-    al_hi = al_guess_mp + rad
-    flo = f_iv(iv.mpf(al_lo))
-    fhi = f_iv(iv.mpf(al_hi))
-    # Ensure strict sign separation
-    assert (float(flo.b) < 0 and float(fhi.a) > 0) or (float(flo.a) > 0 and float(fhi.b) < 0), (
+    lo = (lam0 / (1 + lam0) * (1 + arb(10) ** -95)).mid()
+    hi = (1 - arb(10) ** -95).mid()
+    assert lo > lam0 / (1 + lam0) and hi < 1 and lo < hi
+    flo, fhi = f_arb(lo), f_arb(hi)
+    assert (flo.upper() < 0 and fhi.lower() > 0) or (flo.lower() > 0 and fhi.upper() < 0), (
         f"Root not strictly bracketed: flo={flo}, fhi={fhi}"
     )
-    al_box = iv.mpf([al_lo, al_hi])
-    r_box = lam0 * (iv.mpf(1) - al_box) / al_box
-    b_box = r_box / (iv.mpf(1) - r_box)
-    D_box = (iv.mpf(2) * iv.sqrt(al_box * b_box) / (al_box + b_box)) * iv.log((iv.mpf(1) + b_box) / (iv.mpf(1) - al_box))
-    return D_box
+    neg_lo = flo.upper() < 0
+    for _ in range(360):
+        mid = ((lo + hi) / 2).mid()
+        if not (lo < mid < hi):
+            break
+        fm = f_arb(mid)
+        if not (fm.upper() < 0 or fm.lower() > 0):
+            break
+        if (fm.upper() < 0) == neg_lo:
+            lo = mid
+        else:
+            hi = mid
+        if (hi - lo) < arb(10) ** -105 * hi:
+            break
+    al_box = lo.union(hi)
+    r_box = lam0 * (1 - al_box) / al_box
+    b_box = r_box / (1 - r_box)
+    return (2 * (al_box * b_box).sqrt() / (al_box + b_box)) * ((1 + b_box) / (1 - al_box)).log()
 
 
 def solve_al_mp(tau_mp, eps_mp):
     Lam = mp.log(1 / eps_mp)
     lam0 = tau_mp / eps_mp
+
     def f(al):
         r = lam0 * (1 - al) / al
         b = r / (1 - r)
         return (b * mp.log(1 / (1 - al)) - al * mp.log(1 + b)) / (al + b) - Lam
+
     lo = lam0 / (1 + lam0) * (1 + mp.mpf(10) ** -95)
     hi = 1 - mp.mpf(10) ** -95
     flo = f(lo)
@@ -105,216 +220,253 @@ def solve_al_mp(tau_mp, eps_mp):
     return (lo + hi) / 2
 
 
+def fro_ub(M):
+    s = arb(0)
+    for z in M.entries():
+        s += z.abs_upper() ** 2
+    return s.sqrt().upper()
+
+
+def mp_mat_to_exact_arb_mat(M_mp):
+    rows, cols = M_mp.rows, M_mp.cols
+    out = arb_mat(rows, cols)
+    for i in range(rows):
+        for j in range(cols):
+            out[i, j] = mpf_to_exact_arb(M_mp[i, j])
+    return out
+
+
+def diag_arb_mat(vals):
+    n = len(vals)
+    D = arb_mat(n, n)
+    for i in range(n):
+        D[i, i] = vals[i]
+    return D
+
+
+def eye_arb_mat(n):
+    I = arb_mat(n, n)
+    for i in range(n):
+        I[i, i] = arb(1)
+    return I
+
+
 def main():
     t0 = time.time()
+    ctx.prec = 440
     mp.mp.dps = 120
-    iv.dps = 120
 
+    eps_q = fmpq(1, 10)
+    kap_q = fmpq(8, 1)
+    eps_arb = arb(eps_q)
+    kap_arb = arb(kap_q)
     eps_mp = mp.mpf("0.1")
     kap_mp = mp.mpf("8.0")
-    eps_iv = iv.mpf("0.1")
-    kap_iv = iv.mpf("8.0")
     K = 160
     dim = K // 2 + 1
 
     # 1. Rigorous upper bound on <0 | tau_aw | 0>
-    U_tau_iv, s_iv, Lam_iv, h_iv = cert_upper_vac_tau(eps_iv, kap_iv, M_sub=400)
-    U_tau_upper = mp.mpf(U_tau_iv.b)
-    print(f"[1] Rigorous upper bound <0|tau_aw|0> <= {mp.nstr(U_tau_upper, 15)}", flush=True)
+    U_tau_ub, s_arb, _Lam_arb, _h_arb = cert_upper_vac_tau(eps_arb, kap_arb, M_sub=400)
+    U_tau_q = exact_arb_to_fmpq(U_tau_ub)
+    U_tau_dec15 = fmpq_to_decimal_ub(U_tau_q, 15)
+    U_tau_dec5 = fmpq_to_decimal_ub(U_tau_q, 5)
+    print(f"[1] Rigorous upper bound <0|tau_aw|0> <= {U_tau_dec15} (<= {U_tau_dec5})", flush=True)
 
-    # 2. Construct Q2 and P2 in mpmath (120 dps), get approximate eigendecompositions,
-    #    and certify their Frobenius residuals rigorously in mpmath.iv!
+    # 2. Construct exact Q2 and P2 in Arb (440-bit) and untrusted seed in mpmath (120 dps)
     s_mp = kap_mp * (mp.sqrt(eps_mp) - eps_mp + eps_mp * mp.sqrt(eps_mp))
     Q2_mp = mp.zeros(dim, dim)
     P2_mp = mp.zeros(dim, dim)
+    Q2_arb = arb_mat(dim, dim)
+    P2_arb = arb_mat(dim, dim)
     for idx in range(dim):
         n = 2 * idx
-        dv = mp.mpf(K) / 2 if n == K else mp.mpf(n) + mp.mpf("0.5")
-        Q2_mp[idx, idx] = dv
-        P2_mp[idx, idx] = dv
+        dv_mp = mp.mpf(K) / 2 if n == K else mp.mpf(n) + mp.mpf("0.5")
+        dv_arb = arb(fmpq(K, 2)) if n == K else arb(fmpq(2 * n + 1, 2))
+        Q2_mp[idx, idx] = dv_mp
+        P2_mp[idx, idx] = dv_mp
+        Q2_arb[idx, idx] = dv_arb
+        P2_arb[idx, idx] = dv_arb
         if idx + 1 < dim:
-            ov = mp.sqrt(mp.mpf((n + 1) * (n + 2))) / 2
-            Q2_mp[idx, idx + 1] = ov; Q2_mp[idx + 1, idx] = ov
-            P2_mp[idx, idx + 1] = -ov; P2_mp[idx + 1, idx] = -ov
+            ov_mp = mp.sqrt(mp.mpf((n + 1) * (n + 2))) / 2
+            ov_arb = arb((n + 1) * (n + 2)).sqrt() / 2
+            Q2_mp[idx, idx + 1] = ov_mp; Q2_mp[idx + 1, idx] = ov_mp
+            P2_mp[idx, idx + 1] = -ov_mp; P2_mp[idx + 1, idx] = -ov_mp
+            Q2_arb[idx, idx + 1] = ov_arb; Q2_arb[idx + 1, idx] = ov_arb
+            P2_arb[idx, idx + 1] = -ov_arb; P2_arb[idx + 1, idx] = -ov_arb
 
     def phi_mp(x):
         return x * mp.erf(x) + mp.exp(-x * x) / mp.sqrt(mp.pi)
 
-    def phi_sqrt_iv(w_iv):
-        # For w >= 0, psi(w) = phi(sqrt(w)) is smooth, increasing, with 0 < psi'(w) = erf(sqrt(w))/(2 sqrt(w)) <= 1/sqrt(pi) < 1!
-        x = iv.sqrt(w_iv)
-        # iv.erf may not exist in older mpmath; use exact mp.erf + Lipschitz interval enclosure via Taylor/monotonicity!
-        # Since phi(x) = x erf(x) + exp(-x^2)/sqrt(pi) is strictly INCREASING for x >= 0 (phi'(x) = erf(x) >= 0):
-        # On [xa, xb], phi([xa, xb]) = [phi(xa), phi(xb)]!
-        # Evaluate phi(xa) and phi(xb) to 120 dps with generous +-1e-100 rigorous outward padding!
-        xa, xb = x.a, x.b
-        pad = mp.mpf("1e-95")
-        return iv.mpf([phi_mp(xa) - pad, phi_mp(xb) + pad])
+    def psi_arb_eval(w_exact):
+        """Rigorous Arb ball enclosure of psi(w) = phi(sqrt(w)) = sqrt(w)*erf(sqrt(w)) + exp(-w)/sqrt(pi)
+        for exact w >= 0."""
+        assert w_exact.rad() == 0 and w_exact >= 0, f"expected exact w >= 0, got {w_exact}"
+        x = w_exact.sqrt()
+        return x * x.erf() + (-w_exact).exp() / arb.pi().sqrt()
 
-    wq, Uq = mp.eigh(Q2_mp)
-    wp, Up = mp.eigh(P2_mp)
-    phiQ = Uq * mp.diag([phi_mp(mp.sqrt(max(v, mp.mpf(0)))) for v in wq]) * Uq.T
-    phiP = Up * mp.diag([phi_mp(mp.sqrt(max(v, mp.mpf(0)))) for v in wp]) * Up.T
-    A_mp = mp.sqrt(s_mp) * (phiQ + phiP)
-    we, Ue = mp.eigh(A_mp)
+    wq_mp, Uq_mp = mp.eigh(Q2_mp)
+    wp_mp, Up_mp = mp.eigh(P2_mp)
 
-    # Pick the certified target mode j = 75 (interior high-energy mode, E ~ 32.33, ln(w*F) ~ +14.5!)
-    # AND also check j = 79 (top mode, E ~ 34.28, ln(w*F) ~ +30.8!)
-    # First certify ||Q2 - Uq diag(wq) Uq^T||_F and orthogonality defects in mpmath.iv!
-    # Notice: since phi(sqrt(w)) is 1-Lipschitz on [0, inf) (derivative erf(sqrt(w))/(2 sqrt(w)) <= 1/sqrt(pi) < 0.57),
-    # for any Hermitian M and approximate orthogonal U, diag D with ||U^T U - I||_2 <= eps_U and ||M - U D U^T||_2 <= eps_M:
-    # Let U_orth = U (U^T U)^{-1/2} (exact orthogonal), ||U - U_orth||_2 <= eps_U.
-    # Then ||M - U_orth D U_orth^T||_2 <= eps_M + 2 ||D||_2 eps_U =: eta_M.
-    # By Bhatia / operator Lipschitz bound for smooth f on [0, L] (wait: operator Lipschitz constant of f on dim d
-    # is AT MOST sqrt(dim) * ||f'||_inf in Frobenius norm: ||f(M) - f(N)||_2 <= ||f(M) - f(N)||_F <= ||f'||_inf * ||M - N||_F!!
-    # THAT'S AN ELEMENTARY, 100% RIGOROUS, ZERO-CONSTANT THEOREM (Daleckii-Krein / divided difference in eigenbasis):
-    # ||f(M) - f(N)||_F^2 = sum_{i,j} ( (f(a_i)-f(b_j))/(a_i-b_j) )^2 |<u_i | (M-N) | v_j>|^2 <= (||f'||_inf)^2 * ||M - N||_F^2 !!).
-    # OH! WHAT A CLEAN 1-LINE RIGOROUS PROOF: ||f(M) - f(N)||_2 <= ||f(M) - f(N)||_F <= (1/sqrt(pi)) * ||M - N||_F !!
+    # Convert untrusted seed eigenvectors/eigenvalues losslessly to exact dyadic arb
+    Uq_arb = mp_mat_to_exact_arb_mat(Uq_mp)
+    Up_arb = mp_mat_to_exact_arb_mat(Up_mp)
+    wq_arb = [mpf_to_exact_arb(v) for v in wq_mp]
+    wp_arb = [mpf_to_exact_arb(v) for v in wp_mp]
+    assert all(w >= 0 for w in wq_arb), f"negative Q2 seed eigenvalue: {min(wq_arb)}"
+    assert all(w >= 0 for w in wp_arb), f"negative P2 seed eigenvalue: {min(wp_arb)}"
 
-    def cert_func_err(M_exact_fn, U_mp, w_mp, label):
-        # Compute ||U^T U - I||_F and ||M - U diag(w) U^T||_F in mpmath.iv!
-        # To keep it super fast (~2s), compute row-wise in iv!
-        ort_sq = iv.mpf(0)
-        res_sq = iv.mpf(0)
-        w_max = max(abs(w_mp[i]) for i in range(dim))
-        # Exact M entries in iv
-        for i in range(dim):
-            for j in range(dim):
-                # (U^T U)_{ij}
-                dot = iv.mpf(0)
-                rec = iv.mpf(0)
-                for k in range(dim):
-                    u_ki = iv.mpf(U_mp[k, i])
-                    u_kj = iv.mpf(U_mp[k, j])
-                    dot += u_ki * u_kj
-                if i == j:
-                    dot -= iv.mpf(1)
-                ort_sq += dot ** 2
-                # (U diag(w) U^T)_{ij}
-                for k in range(dim):
-                    rec += iv.mpf(U_mp[i, k]) * iv.mpf(w_mp[k]) * iv.mpf(U_mp[j, k])
-                m_ij = M_exact_fn(i, j)
-                diff = m_ij - rec
-                res_sq += diff ** 2
-        eps_U = mp.mpf(iv.sqrt(iv.mpf([mp.mpf(0), mp.mpf(ort_sq.b)])).b)
-        eps_M = mp.mpf(iv.sqrt(iv.mpf([mp.mpf(0), mp.mpf(res_sq.b)])).b)
-        # ||U - U_orth||_F <= eps_U (for eps_U < 1/2), so ||M - U_orth D U_orth^T||_F <= eps_M + 2 * w_max * eps_U
-        # Wait: ||U D U^T - U_orth D U_orth^T||_F <= ||(U - U_orth) D U^T||_F + ||U_orth D (U - U_orth)^T||_F
-        # <= (||U||_2 + 1) * w_max * eps_U <= 2.1 * w_max * eps_U
-        eta_F = eps_M + mp.mpf("2.1") * w_max * eps_U
-        # By Daleckii-Krein Frobenius Lipschitz bound with ||psi'||_inf = 1/sqrt(pi) < 0.6:
-        # ||psi(M) - U_orth psi(D) U_orth^T||_2 <= 0.6 * eta_F
-        # And ||U psi(D) U^T - U_orth psi(D) U_orth^T||_2 <= 2.1 * psi(w_max) * eps_U
-        psi_max = phi_mp(mp.sqrt(w_max))
-        err_phi = mp.mpf("0.6") * eta_F + mp.mpf("2.1") * psi_max * eps_U
-        print(f"  [{label}] eps_U={mp.nstr(eps_U, 4)}, eps_M={mp.nstr(eps_M, 4)}, certified ||phi(M)-phi_approx||_2 <= {mp.nstr(err_phi, 4)}", flush=True)
-        return err_phi
+    # Evaluate psi(D) rigorously in Arb balls (using arb.erf, arb.exp, arb.sqrt, arb.pi)
+    psi_q_balls = [psi_arb_eval(w) for w in wq_arb]
+    psi_p_balls = [psi_arb_eval(w) for w in wp_arb]
 
-    def q2_iv(i, j):
-        n = 2 * i
-        if i == j:
-            return iv.mpf(K) / iv.mpf(2) if n == K else iv.mpf(n) + iv.mpf("0.5")
-        if abs(i - j) == 1:
-            m = 2 * min(i, j)
-            return iv.sqrt(iv.mpf((m + 1) * (m + 2))) / iv.mpf(2)
-        return iv.mpf(0)
+    I_dim = eye_arb_mat(dim)
+    lip_psi = (1 / arb.pi().sqrt()).upper()  # ||psi'||_inf = 1/sqrt(pi) on [0, inf)
 
-    def p2_iv(i, j):
-        v = q2_iv(i, j)
-        return -v if i != j else v
+    def cert_func_err(M_arb, U_arb, w_arb, psi_balls, label):
+        eps_U = fro_ub(U_arb.transpose() * U_arb - I_dim)
+        assert eps_U < arb(1) / 2, f"orthogonality defect too large: {eps_U}"
+        eps_M = fro_ub(M_arb - U_arb * diag_arb_mat(w_arb) * U_arb.transpose())
+        u_norm2_ub = (1 + eps_U).sqrt().upper()
+        w_max_ub = max(w.abs_upper() for w in w_arb)
+        psi_max_ub = max(p.abs_upper() for p in psi_balls)
+        # ||M - U_orth D U_orth^T||_F <= eps_M + (1 + ||U||_2) * w_max * eps_U
+        eta_F = (eps_M + (1 + u_norm2_ub) * w_max_ub * eps_U).upper()
+        # Daleckii-Krein Frobenius Lipschitz bound + unitary polar replacement on psi(D)
+        err_phi = (lip_psi * eta_F + (1 + u_norm2_ub) * psi_max_ub * eps_U).upper()
+        print(
+            f"  [{label}] eps_U={fmpq_to_sci_ub(exact_arb_to_fmpq(eps_U), 4)}, "
+            f"eps_M={fmpq_to_sci_ub(exact_arb_to_fmpq(eps_M), 4)}, "
+            f"certified ||psi(M)-U psi(D) U^T||_2 <= {fmpq_to_sci_ub(exact_arb_to_fmpq(err_phi), 4)}",
+            flush=True,
+        )
+        return err_phi, eps_U, eps_M
 
-    print("[2] Certifying Daleckii-Krein operator error of (ell_aw)_160 in 120-digit mpmath.iv...", flush=True)
-    err_phiQ = cert_func_err(q2_iv, Uq, wq, "phi(Q)")
-    err_phiP = cert_func_err(p2_iv, Up, wp, "phi(P)")
-    # Add tiny rounding slack for matrix assembly A_mp
-    eps_A = mp.sqrt(s_mp) * (err_phiQ + err_phiP) + mp.mpf("1e-90")
-    print(f"  Total certified operator error ||A_exact - A_approx||_2 <= {mp.nstr(eps_A, 5)}", flush=True)
+    print("[2] Certifying Daleckii-Krein operator error of (ell_aw)_160 in 440-bit Arb balls...", flush=True)
+    err_phiQ, eps_Uq, eps_Mq = cert_func_err(Q2_arb, Uq_arb, wq_arb, psi_q_balls, "phi(Q)")
+    err_phiP, eps_Up, eps_Mp = cert_func_err(P2_arb, Up_arb, wp_arb, psi_p_balls, "phi(P)")
 
-    # 3. Certify mode j = 75 (interior) AND j = 79 (top) rigorously!
+    # Assemble A_ball = sqrt(s) * (Uq diag(psi_q_balls) Uq^T + Up diag(psi_p_balls) Up^T) in arb_mat
+    # All Arb erf/exp/sqrt/pi and matrix assembly rounding errors are strictly enclosed inside A_ball!
+    phiQ_ball = Uq_arb * diag_arb_mat(psi_q_balls) * Uq_arb.transpose()
+    phiP_ball = Up_arb * diag_arb_mat(psi_p_balls) * Up_arb.transpose()
+    A_ball = (phiQ_ball + phiP_ball) * s_arb.sqrt()
+    eps_A = (s_arb.sqrt() * (err_phiQ + err_phiP)).upper()
+    print(f"  Total certified operator error <= {fmpq_to_sci_ub(exact_arb_to_fmpq(eps_A), 5)}", flush=True)
+
+    # Untrusted approximate eigendecomposition of A solely to pick seed vector v for j=75, 79
+    phiQ_mp = Uq_mp * mp.diag([phi_mp(mp.sqrt(max(v, mp.mpf(0)))) for v in wq_mp]) * Uq_mp.T
+    phiP_mp = Up_mp * mp.diag([phi_mp(mp.sqrt(max(v, mp.mpf(0)))) for v in wp_mp]) * Up_mp.T
+    A_mp = mp.sqrt(s_mp) * (phiQ_mp + phiP_mp)
+    _we, Ue = mp.eigh(A_mp)
+
+    # 3. Certify mode j = 75 (interior) AND j = 79 (top) rigorously in Arb balls!
     certs = {}
+    R_rad = arb(fmpq(1, 1000))
     for j in (75, 79):
-        v = [iv.mpf(Ue[i, j]) for i in range(dim)]
-        vnorm_iv = iv.sqrt(sum(x * x for x in v))
-        # Normalize v in iv
-        vn = [x / vnorm_iv for x in v]
-        # Compute Av = A_mp * vn in iv
-        Av = [sum(iv.mpf(A_mp[i, k]) * vn[k] for k in range(dim)) for i in range(dim)]
-        mu_iv = sum(vn[i] * Av[i] for i in range(dim))
-        res_sq_v = sum((Av[i] - mu_iv * vn[i]) ** 2 for i in range(dim))
-        res_iv = iv.sqrt(iv.mpf([mp.mpf(0), mp.mpf(res_sq_v.b)]))
-        delta_tot = mp.mpf(res_iv.b) + mp.mpf(2) * eps_A
-        c0_lo = mp.mpf(abs(vn[0]).a)
-        R_rad = mp.mpf("1e-3")
-        assert c0_lo > delta_tot / R_rad, f"Overlap {c0_lo} too small vs delta/R = {delta_tot/R_rad}"
-        proj_weight_lo = (c0_lo - delta_tot / R_rad) ** 2
-        D_lo = mp.mpf(mu_iv.a) - R_rad
+        v_raw = arb_mat(dim, 1)
+        for i in range(dim):
+            v_raw[i, 0] = mpf_to_exact_arb(Ue[i, j])
+        vnorm_sq = sum((v_raw[i, 0] ** 2 for i in range(dim)), arb(0))
+        vnorm = vnorm_sq.sqrt()
+        vn = arb_mat(dim, 1)
+        for i in range(dim):
+            vn[i, 0] = v_raw[i, 0] / vnorm
 
-        # Rigorously lower-bound F_eps(D_lo) via ONE interval evaluation of dmax_iv(tau_cert, eps)!
-        # Choose tau_cert slightly below exact F_eps(D_lo) so dmax_iv(tau_cert, eps).b < D_lo strictly!
-        # Estimate ln(tau_cert) from D_lo^2 / (4 Lam) - 4.0
-        # Better: solve for exact tau_target in mpmath, then take tau_cert = 0.99 * tau_target!
-        lo_t, hi_t = mp.mpf(10), D_lo * D_lo / (3.5 * mp.log(1 / eps_mp)) + 10
+        Av = A_ball * vn
+        mu_ball = sum((vn[i, 0] * Av[i, 0] for i in range(dim)), arb(0))
+        res_sq_v = sum(((Av[i, 0] - mu_ball * vn[i, 0]) ** 2 for i in range(dim)), arb(0))
+        res_ub = res_sq_v.abs_upper().sqrt().upper()
+        delta_tot = (res_ub + 2 * eps_A).upper()
+        c0_lo = abs(vn[0, 0]).lower()
+        assert c0_lo > (delta_tot / R_rad).upper(), f"Overlap {c0_lo} too small vs delta/R"
+        proj_weight_lo = ((c0_lo - delta_tot / R_rad) ** 2).lower()
+        D_lo = (mu_ball.lower() - R_rad).lower()
+
+        # Find tau_cert slightly below exact F_eps(D_lo) using mpmath guess, then certify in Arb!
+        lo_t, hi_t = mp.mpf(10), mp.mpf(str(D_lo.str(30, radius=False))) ** 2 / (3.5 * mp.log(1 / eps_mp)) + 10
+
         def dmax_mp_quick(t):
             al = solve_al_mp(t, eps_mp)
             r = (t / eps_mp) * (1 - al) / al
             b = r / (1 - r)
             return 2 * mp.sqrt(al * b) / (al + b) * mp.log((1 + b) / (1 - al))
-        while dmax_mp_quick(1 - eps_mp + mp.exp(hi_t)) < D_lo:
+
+        D_lo_mp = mp.mpf(str(D_lo.str(30, radius=False)))
+        while dmax_mp_quick(1 - eps_mp + mp.exp(hi_t)) < D_lo_mp:
             hi_t += 10
         for _ in range(100):
             mid = (lo_t + hi_t) / 2
-            if dmax_mp_quick(1 - eps_mp + mp.exp(mid)) < D_lo:
+            if dmax_mp_quick(1 - eps_mp + mp.exp(mid)) < D_lo_mp:
                 lo_t = mid
             else:
                 hi_t = mid
         tau_cert_mp = (1 - eps_mp + mp.exp(lo_t)) * mp.mpf("0.99")
-        al_cert = solve_al_mp(tau_cert_mp, eps_mp)
-        D_cert_box = dmax_iv(iv.mpf(tau_cert_mp), eps_iv, al_cert)
-        D_cert_upper = mp.mpf(D_cert_box.b)
+        tau_cert_arb = mpf_to_exact_arb(tau_cert_mp)
+
+        D_cert_box = dmax_arb(tau_cert_arb, eps_arb)
+        D_cert_upper = D_cert_box.upper()
         assert D_cert_upper < D_lo, f"Interval monotonicity check failed: {D_cert_upper} >= {D_lo}"
 
-        F_vac_lower = tau_cert_mp * proj_weight_lo
-        slack_upper = U_tau_upper - F_vac_lower
+        F_vac_lower = (tau_cert_arb * proj_weight_lo).lower()
+        slack_upper = (U_tau_ub - F_vac_lower).upper()
         assert slack_upper < 0, f"Did not certify negative slack: {slack_upper}"
+
+        mu_lo_q = exact_arb_to_fmpq(mu_ball.lower())
+        mu_hi_q = exact_arb_to_fmpq(mu_ball.upper())
+        D_lo_q = exact_arb_to_fmpq(D_lo)
+        delta_q = exact_arb_to_fmpq(delta_tot)
+        c0_q = exact_arb_to_fmpq(c0_lo)
+        pw_q = exact_arb_to_fmpq(proj_weight_lo)
+        tc_q = exact_arb_to_fmpq(tau_cert_arb)
+        dcert_q = exact_arb_to_fmpq(D_cert_upper)
+        F_vac_q = exact_arb_to_fmpq(F_vac_lower)
+        slack_q = exact_arb_to_fmpq(slack_upper)
 
         certs[f"mode_j{j}"] = {
             "j": j,
-            "mu_interval": [mp.nstr(mp.mpf(mu_iv.a), 15), mp.nstr(mp.mpf(mu_iv.b), 15)],
-            "D_lower": mp.nstr(D_lo, 15),
-            "residual_total_upper": mp.nstr(delta_tot, 6),
-            "overlap_c0_lower": mp.nstr(c0_lo, 12),
-            "proj_weight_lower": mp.nstr(proj_weight_lo, 12),
-            "tau_cert_F_lower": mp.nstr(tau_cert_mp, 12),
-            "dmax_iv_upper": mp.nstr(D_cert_upper, 15),
+            "mu_interval": [fmpq_to_decimal_lb(mu_lo_q, 13), fmpq_to_decimal_ub(mu_hi_q, 13)],
+            "D_lower": fmpq_to_decimal_lb(D_lo_q, 13),
+            "residual_total_upper": fmpq_to_sci_ub(delta_q, 6),
+            "overlap_c0_lower": fmpq_to_sci_lb(c0_q, 12),
+            "proj_weight_lower": fmpq_to_sci_lb(pw_q, 12),
+            "tau_cert_F_lower": fmpq_to_sci_lb(tc_q, 12),
+            "dmax_iv_upper": fmpq_to_decimal_ub(dcert_q, 13),
             "dmax_strictly_below_D_lower": bool(D_cert_upper < D_lo),
-            "vac_F_lower_bound": mp.nstr(F_vac_lower, 12),
-            "vac_tau_upper_bound": mp.nstr(U_tau_upper, 15),
-            "vac_slack_upper_bound": mp.nstr(slack_upper, 12),
+            "vac_F_lower_bound": fmpq_to_sci_lb(F_vac_q, 12),
+            "vac_tau_upper_bound": U_tau_dec15,
+            "vac_slack_upper_bound": fmpq_to_sci_ub(slack_q, 12),
             "CERTIFIED_NEGATIVE": bool(slack_upper < 0),
         }
         print(
-            f"[3] MODE j={j} CERTIFIED: D_lo={mp.nstr(D_lo, 8)}, dmax_iv.b={mp.nstr(D_cert_upper, 8)} < D_lo | "
-            f"E_0[F] >= {mp.nstr(F_vac_lower, 8)} >> E_0[tau_aw] <= {mp.nstr(U_tau_upper, 8)} | "
-            f"SLACK <= {mp.nstr(slack_upper, 8)} (CERTIFIED_NEGATIVE={slack_upper < 0})",
+            f"[3] MODE j={j} CERTIFIED: D_lo={certs[f'mode_j{j}']['D_lower']}, "
+            f"dmax_arb.upper={certs[f'mode_j{j}']['dmax_iv_upper']} < D_lo | "
+            f"E_0[F] >= {certs[f'mode_j{j}']['vac_F_lower_bound']} >> E_0[tau_aw] <= {U_tau_dec15} | "
+            f"SLACK <= {certs[f'mode_j{j}']['vac_slack_upper_bound']} (CERTIFIED_NEGATIVE={slack_upper < 0})",
             flush=True,
         )
 
     out = {
         "certificate": "H1 Anti-Wick vacuum failure of (tau_aw)_K >= F_eps((ell_aw)_K)",
-        "method": "mpmath.iv 120-digit outward-rounded interval arithmetic + Daleckii-Krein Frobenius Lipschitz bound + spectral projection",
+        "method": "python-flint Arb 440-bit ball arithmetic (arb.erf/arb.exp/arb_mat) + Daleckii-Krein Frobenius Lipschitz bound + spectral projection",
         "eps": 0.1,
         "kappa": 8.0,
         "K": K,
-        "dps": 120,
-        "s_over_Lambda": float(s_mp / mp.log(1 / eps_mp)),
-        "vac_tau_upper_bound": mp.nstr(U_tau_upper, 18),
-        "operator_error_upper_bound": mp.nstr(eps_A, 8),
+        "prec_bits": ctx.prec,
+        "s_over_Lambda": float((s_arb / (arb(1) / eps_arb).log()).mid()),
+        "vac_tau_upper_bound": U_tau_dec15,
+        "eps_U_Q_upper": fmpq_to_sci_ub(exact_arb_to_fmpq(eps_Uq), 4),
+        "eps_M_Q_upper": fmpq_to_sci_ub(exact_arb_to_fmpq(eps_Mq), 4),
+        "err_phiQ_upper": fmpq_to_sci_ub(exact_arb_to_fmpq(err_phiQ), 4),
+        "eps_U_P_upper": fmpq_to_sci_ub(exact_arb_to_fmpq(eps_Up), 4),
+        "eps_M_P_upper": fmpq_to_sci_ub(exact_arb_to_fmpq(eps_Mp), 4),
+        "err_phiP_upper": fmpq_to_sci_ub(exact_arb_to_fmpq(err_phiP), 4),
+        "operator_error_upper_bound": fmpq_to_sci_ub(exact_arb_to_fmpq(eps_A), 8),
         "mode_certificates": certs,
         "wall_sec": round(time.time() - t0, 3),
     }
     out_path = OUT_DIR / "h1_interval_certificate.json"
     out_path.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
-    print(f"\nDONE rigorous interval certificate in {out['wall_sec']}s! Saved {out_path}", flush=True)
+    print(f"\nDONE rigorous Arb ball certificate in {out['wall_sec']}s! Saved {out_path}", flush=True)
 
 
 if __name__ == "__main__":
